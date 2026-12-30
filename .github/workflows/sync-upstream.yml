@@ -19,4 +19,29 @@ jobs:
       - name: Sync default branch with upstream
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh repo sync "$GITHUB_REPOSITORY"
+        run: |
+          set -euo pipefail
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+
+          fork_sha="$(git rev-parse HEAD)"
+          git remote add upstream "https://github.com/leisure271/maodie-purge.git"
+          git fetch upstream main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Fork is already up to date"
+            exit 0
+          fi
+
+          git merge upstream/main --no-edit -X theirs
+
+          rm -rf -- .github/workflows
+          git archive "${fork_sha}" .github/workflows | tar -x
+          git add .github/workflows
+          git diff --cached --quiet || git commit --amend --no-edit
+
+          git push origin HEAD:main
